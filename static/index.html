@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Products Test</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            margin: 24px;
+        }
+
+        label {
+            display: block;
+            margin: 8px 0;
+        }
+
+        input,
+        select,
+        textarea,
+        button {
+            font: inherit;
+            padding: 4px;
+        }
+
+        input,
+        select,
+        textarea {
+            width: 280px;
+        }
+
+        textarea {
+            height: 60px;
+        }
+
+        table {
+            border-collapse: collapse;
+            margin-top: 24px;
+            width: 100%;
+        }
+
+        th,
+        td {
+            border: 1px solid #ccc;
+            padding: 6px 8px;
+            text-align: left;
+        }
+
+        th {
+            background: #eee;
+        }
+    </style>
+</head>
+<body>
+    <h1>Products</h1>
+    <p id="status">Loading products...</p>
+
+    <form id="product-form">
+        <input id="product-id" type="hidden">
+
+        <label>SKU <input id="sku" required></label>
+        <label>Name <input id="name" required></label>
+        <label>Slug <input id="slug" required></label>
+        <label>Short description <input id="short-description" required></label>
+        <label>Description <textarea id="description" required></textarea></label>
+        <label>Price <input id="price" required></label>
+        <label>Sale price <input id="sale-price"></label>
+        <label>Currency <input id="currency" maxlength="3" value="USD" required></label>
+        <label>Stock quantity <input id="stock-quantity" type="number" value="0" required></label>
+        <label>
+            Stock status
+            <select id="stock-status">
+                <option value="in_stock">in_stock</option>
+                <option value="out_of_stock">out_of_stock</option>
+                <option value="backorder">backorder</option>
+            </select>
+        </label>
+        <label>Category ID <input id="category-id" type="number" value="1" required></label>
+        <label>Brand ID <input id="brand-id" type="number" value="1" required></label>
+        <label>Weight <input id="weight" value="0.00" required></label>
+        <label>Length <input id="length" value="0.0" required></label>
+        <label>Width <input id="width" value="0.0" required></label>
+        <label>Height <input id="height" value="0.0" required></label>
+        <label>Dimension unit <input id="unit" value="cm" required></label>
+        <label>
+            Status
+            <select id="product-status">
+                <option value="active">active</option>
+                <option value="draft">draft</option>
+                <option value="archived">archived</option>
+            </select>
+        </label>
+        <label>
+            Visibility
+            <select id="visibility">
+                <option value="visible">visible</option>
+                <option value="hidden">hidden</option>
+                <option value="catalog_only">catalog_only</option>
+            </select>
+        </label>
+
+        <button type="submit">Save product</button>
+        <button id="reset-form" type="button">Reset form</button>
+    </form>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>SKU</th>
+                <th>Name</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="products"></tbody>
+    </table>
+
+    <script>
+        const status = document.getElementById("status");
+        const form = document.getElementById("product-form");
+        const productsBody = document.getElementById("products");
+        const productsById = new Map();
+
+        const fields = {
+            productId: document.getElementById("product-id"),
+            sku: document.getElementById("sku"),
+            name: document.getElementById("name"),
+            slug: document.getElementById("slug"),
+            shortDescription: document.getElementById("short-description"),
+            description: document.getElementById("description"),
+            price: document.getElementById("price"),
+            salePrice: document.getElementById("sale-price"),
+            currency: document.getElementById("currency"),
+            stockQuantity: document.getElementById("stock-quantity"),
+            stockStatus: document.getElementById("stock-status"),
+            categoryId: document.getElementById("category-id"),
+            brandId: document.getElementById("brand-id"),
+            weight: document.getElementById("weight"),
+            length: document.getElementById("length"),
+            width: document.getElementById("width"),
+            height: document.getElementById("height"),
+            unit: document.getElementById("unit"),
+            productStatus: document.getElementById("product-status"),
+            visibility: document.getElementById("visibility"),
+        };
+
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, (char) => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                "\"": "&quot;",
+                "'": "&#039;",
+            }[char]));
+        }
+
+        function productFromForm() {
+            const now = new Date().toISOString();
+
+            return {
+                product_id: Number(fields.productId.value || 0),
+                sku: fields.sku.value,
+                name: fields.name.value,
+                slug: fields.slug.value,
+                description: fields.description.value,
+                short_description: fields.shortDescription.value,
+                price: fields.price.value,
+                sale_price: fields.salePrice.value || null,
+                currency: fields.currency.value.toUpperCase(),
+                stock_quantity: Number(fields.stockQuantity.value),
+                stock_status: fields.stockStatus.value,
+                category_id: Number(fields.categoryId.value),
+                brand_id: Number(fields.brandId.value),
+                weight: fields.weight.value,
+                dimensions: {
+                    length: fields.length.value,
+                    width: fields.width.value,
+                    height: fields.height.value,
+                    unit: fields.unit.value,
+                },
+                status: fields.productStatus.value,
+                visibility: fields.visibility.value,
+                created_at: now,
+                updated_at: now,
+            };
+        }
+
+        function fillForm(product) {
+            fields.productId.value = product.product_id;
+            fields.sku.value = product.sku;
+            fields.name.value = product.name;
+            fields.slug.value = product.slug;
+            fields.shortDescription.value = product.short_description;
+            fields.description.value = product.description;
+            fields.price.value = product.price;
+            fields.salePrice.value = product.sale_price ?? "";
+            fields.currency.value = product.currency;
+            fields.stockQuantity.value = product.stock_quantity;
+            fields.stockStatus.value = product.stock_status;
+            fields.categoryId.value = product.category_id;
+            fields.brandId.value = product.brand_id;
+            fields.weight.value = product.weight;
+            fields.length.value = product.dimensions.length;
+            fields.width.value = product.dimensions.width;
+            fields.height.value = product.dimensions.height;
+            fields.unit.value = product.dimensions.unit;
+            fields.productStatus.value = product.status;
+            fields.visibility.value = product.visibility;
+        }
+
+        function resetForm() {
+            form.reset();
+            fields.productId.value = "";
+            fields.currency.value = "USD";
+            fields.stockQuantity.value = "0";
+            fields.categoryId.value = "1";
+            fields.brandId.value = "1";
+            fields.weight.value = "0.00";
+            fields.length.value = "0.0";
+            fields.width.value = "0.0";
+            fields.height.value = "0.0";
+            fields.unit.value = "cm";
+        }
+
+        async function loadProducts() {
+            const response = await fetch("/api/products");
+
+            if (!response.ok) {
+                throw new Error(`Request failed with ${response.status}`);
+            }
+
+            const products = await response.json();
+            productsById.clear();
+
+            productsBody.innerHTML = products.map((product) => {
+                productsById.set(product.product_id, product);
+
+                return `
+                    <tr>
+                        <td>${product.product_id}</td>
+                        <td>${escapeHtml(product.sku)}</td>
+                        <td>${escapeHtml(product.name)}</td>
+                        <td>${escapeHtml(product.currency)} ${escapeHtml(product.sale_price ?? product.price)}</td>
+                        <td>${product.stock_quantity} (${escapeHtml(product.stock_status)})</td>
+                        <td>${escapeHtml(product.status)}</td>
+                        <td>
+                            <button data-edit="${product.product_id}" type="button">Edit</button>
+                            <button data-delete="${product.product_id}" type="button">Delete</button>
+                        </td>
+                    </tr>
+                `;
+            }).join("");
+
+            status.textContent = `Loaded ${products.length} products.`;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const product = productFromForm();
+            const isUpdate = product.product_id > 0;
+            const url = isUpdate ? `/api/products/${product.product_id}` : "/api/products";
+            const method = isUpdate ? "PUT" : "POST";
+            const response = await fetch(url, {
+                method,
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(product),
+            });
+
+            if (!response.ok) {
+                status.textContent = `Save failed with ${response.status}.`;
+                return;
+            }
+
+            resetForm();
+            await loadProducts();
+        });
+
+        productsBody.addEventListener("click", async (event) => {
+            const editId = event.target.dataset.edit;
+            const deleteId = event.target.dataset.delete;
+
+            if (editId) {
+                fillForm(productsById.get(Number(editId)));
+                return;
+            }
+
+            if (deleteId) {
+                const response = await fetch(`/api/products/${deleteId}`, {
+                    method: "DELETE",
+                });
+
+                if (!response.ok) {
+                    status.textContent = `Delete failed with ${response.status}.`;
+                    return;
+                }
+
+                await loadProducts();
+            }
+        });
+
+        document.getElementById("reset-form").addEventListener("click", resetForm);
+
+        loadProducts().catch((error) => {
+            status.textContent = `Could not load products: ${error.message}`;
+        });
+    </script>
+</body>
+</html>
