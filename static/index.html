@@ -1,127 +1,619 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Products Test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Products · Catalog</title>
     <style>
+        :root {
+            color-scheme: light;
+            --bg: #f7f8fa;
+            --surface: #fff;
+            --text: #18212b;
+            --muted: #6c7680;
+            --border: #e3e7eb;
+            --border-strong: #cbd2d9;
+            --accent: #2463eb;
+            --accent-dark: #1749b5;
+            --danger: #b42318;
+            --success: #157347;
+            --warning: #a15c00;
+            --radius: 10px;
+            --shadow: 0 14px 34px rgba(24, 33, 43, .12);
+        }
+
+        * { box-sizing: border-box; }
+
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
         body {
-            font-family: sans-serif;
-            margin: 24px;
+            margin: 0;
+            min-width: 320px;
+            background: var(--bg);
+            color: var(--text);
+            font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
 
-        label {
+        button,
+        input,
+        select,
+        textarea { font: inherit; }
+
+        button,
+        select { cursor: pointer; }
+
+        button:focus-visible,
+        input:focus-visible,
+        select:focus-visible,
+        textarea:focus-visible {
+            outline: 3px solid rgba(36, 99, 235, .2);
+            outline-offset: 1px;
+            border-color: var(--accent);
+        }
+
+        .shell {
+            width: min(1180px, calc(100% - 40px));
+            margin: 0 auto;
+            padding: 42px 0 64px;
+        }
+
+        .page-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 24px;
+            margin-bottom: 30px;
+        }
+
+        .eyebrow {
+            margin: 0 0 6px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+        }
+
+        h1,
+        h2,
+        p { margin-top: 0; }
+
+        h1 {
+            margin-bottom: 6px;
+            font-size: clamp(28px, 4vw, 36px);
+            letter-spacing: -.04em;
+            line-height: 1.1;
+        }
+
+        .subtitle {
+            margin-bottom: 0;
+            color: var(--muted);
+            font-size: 15px;
+        }
+
+        .button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 38px;
+            border: 1px solid transparent;
+            border-radius: 7px;
+            padding: 0 14px;
+            font-weight: 700;
+            transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+        }
+
+        .button:active { transform: scale(.98); }
+
+        .button-primary {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .button-primary:hover { background: var(--accent-dark); }
+
+        .button-secondary {
+            border-color: var(--border-strong);
+            background: var(--surface);
+            color: var(--text);
+        }
+
+        .button-secondary:hover { background: #f3f5f7; }
+
+        .button-quiet {
+            min-height: 32px;
+            padding: 0 9px;
+            background: transparent;
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        .button-quiet:hover { background: #f0f2f5; color: var(--text); }
+        .button-danger:hover { color: var(--danger); }
+
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .summary-card,
+        .catalog-card {
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background: var(--surface);
+        }
+
+        .summary-card { padding: 16px 18px; }
+
+        .summary-label {
             display: block;
-            margin: 8px 0;
+            margin-bottom: 4px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 600;
         }
 
-        input,
-        select,
-        textarea,
-        button {
-            font: inherit;
-            padding: 4px;
+        .summary-value {
+            display: block;
+            font-size: 24px;
+            font-weight: 750;
+            letter-spacing: -.03em;
         }
 
-        input,
-        select,
-        textarea {
-            width: 280px;
+        .catalog-card { overflow: hidden; }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 16px 18px;
+            border-bottom: 1px solid var(--border);
         }
 
-        textarea {
-            height: 60px;
+        .search-wrap {
+            position: relative;
+            flex: 1 1 320px;
         }
+
+        .search-wrap::before {
+            position: absolute;
+            top: 50%;
+            left: 12px;
+            color: var(--muted);
+            content: "⌕";
+            font-size: 20px;
+            line-height: 1;
+            transform: translateY(-53%);
+        }
+
+        .search-wrap input { padding-left: 34px; }
+
+        .field-control,
+        .search-wrap input {
+            width: 100%;
+            min-height: 38px;
+            border: 1px solid var(--border-strong);
+            border-radius: 7px;
+            background: var(--surface);
+            color: var(--text);
+            padding: 8px 11px;
+        }
+
+        .toolbar select { flex: 0 0 160px; }
+
+        .status-line {
+            min-height: 21px;
+            margin: 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .status-line[data-kind="error"] { color: var(--danger); }
+        .status-line[data-kind="success"] { color: var(--success); }
+
+        .table-wrap { overflow-x: auto; }
 
         table {
-            border-collapse: collapse;
-            margin-top: 24px;
             width: 100%;
+            border-collapse: collapse;
+            min-width: 720px;
         }
 
         th,
         td {
-            border: 1px solid #ccc;
-            padding: 6px 8px;
+            padding: 15px 18px;
+            border-bottom: 1px solid var(--border);
             text-align: left;
+            vertical-align: middle;
         }
 
         th {
-            background: #eee;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 750;
+            letter-spacing: .07em;
+            text-transform: uppercase;
+        }
+
+        tbody tr:last-child td { border-bottom: 0; }
+        tbody tr:hover { background: #fbfcfd; }
+
+        .product-name {
+            display: block;
+            margin-bottom: 2px;
+            font-weight: 700;
+        }
+
+        .product-slug,
+        .secondary-text {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .sku {
+            color: var(--muted);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12px;
+        }
+
+        .price { font-weight: 700; white-space: nowrap; }
+
+        .inventory { white-space: nowrap; }
+        .inventory.is-low { color: var(--warning); }
+        .inventory.is-empty { color: var(--danger); }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            min-height: 24px;
+            border-radius: 999px;
+            padding: 2px 9px;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .badge-active,
+        .badge-visible { background: #e8f6ee; color: var(--success); }
+        .badge-draft,
+        .badge-catalog_only { background: #fff3df; color: var(--warning); }
+        .badge-archived,
+        .badge-hidden { background: #eef0f2; color: #5f6872; }
+        .badge-neutral { background: #eef0f2; color: #5f6872; }
+
+        .actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 2px;
+        }
+
+        .empty-state {
+            padding: 54px 24px;
+            text-align: center;
+        }
+
+        .empty-state h2 { margin-bottom: 6px; font-size: 18px; }
+        .empty-state p { margin-bottom: 18px; color: var(--muted); }
+
+        dialog {
+            width: min(720px, calc(100% - 32px));
+            max-height: min(840px, calc(100% - 32px));
+            overflow: auto;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 0;
+            background: var(--surface);
+            box-shadow: var(--shadow);
+            color: var(--text);
+        }
+
+        dialog::backdrop { background: rgba(24, 33, 43, .38); }
+
+        .dialog-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 20px;
+            padding: 22px 24px 18px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .dialog-header h2 { margin-bottom: 4px; font-size: 20px; letter-spacing: -.02em; }
+        .dialog-header p { margin-bottom: 0; color: var(--muted); font-size: 13px; }
+
+        .close-button {
+            width: 32px;
+            height: 32px;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--muted);
+            font-size: 24px;
+            line-height: 1;
+        }
+
+        .close-button:hover { background: #f0f2f5; color: var(--text); }
+
+        .product-form { padding: 22px 24px 24px; }
+
+        .form-section + .form-section {
+            margin-top: 24px;
+            padding-top: 22px;
+            border-top: 1px solid var(--border);
+        }
+
+        .form-section h3 {
+            margin: 0 0 14px;
+            font-size: 13px;
+            letter-spacing: .01em;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        .form-field { display: grid; gap: 6px; }
+        .form-field.full { grid-column: 1 / -1; }
+
+        .form-field label {
+            color: #4f5963;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        textarea.field-control { min-height: 82px; resize: vertical; }
+
+        .form-hint {
+            margin: -2px 0 0;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .dialog-footer {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 24px;
+            padding-top: 18px;
+            border-top: 1px solid var(--border);
+        }
+
+        @media (max-width: 680px) {
+            .shell { width: min(100% - 24px, 1180px); padding-top: 28px; }
+            .page-header { align-items: stretch; flex-direction: column; gap: 16px; }
+            .page-header .button { align-self: flex-start; }
+            .summary { gap: 8px; }
+            .summary-card { padding: 13px; }
+            .summary-value { font-size: 20px; }
+            .toolbar { align-items: stretch; flex-direction: column; gap: 10px; }
+            .toolbar select { flex-basis: auto; }
+            .dialog-header,
+            .product-form { padding-left: 18px; padding-right: 18px; }
+            .form-grid { grid-template-columns: 1fr; }
+            .form-field.full { grid-column: auto; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
         }
     </style>
 </head>
 <body>
-    <h1>Products</h1>
-    <p id="status">Loading products...</p>
+    <main class="shell">
+        <header class="page-header">
+            <div>
+                <p class="eyebrow">Catalog</p>
+                <h1>Products</h1>
+                <p class="subtitle">Keep your product information accurate and easy to manage.</p>
+            </div>
+            <button id="add-product" class="button button-primary" type="button">+ Add product</button>
+        </header>
 
-    <form id="product-form">
-        <input id="product-id" type="hidden">
+        <section class="summary" aria-label="Catalog summary">
+            <div class="summary-card">
+                <span class="summary-label">Total products</span>
+                <strong id="total-count" class="summary-value">—</strong>
+            </div>
+            <div class="summary-card">
+                <span class="summary-label">Active</span>
+                <strong id="active-count" class="summary-value">—</strong>
+            </div>
+            <div class="summary-card">
+                <span class="summary-label">Low stock</span>
+                <strong id="low-stock-count" class="summary-value">—</strong>
+            </div>
+        </section>
 
-        <label>SKU <input id="sku" required></label>
-        <label>Name <input id="name" required></label>
-        <label>Slug <input id="slug" required></label>
-        <label>Short description <input id="short-description" required></label>
-        <label>Description <textarea id="description" required></textarea></label>
-        <label>Price <input id="price" required></label>
-        <label>Sale price <input id="sale-price"></label>
-        <label>Currency <input id="currency" maxlength="3" value="USD" required></label>
-        <label>Stock quantity <input id="stock-quantity" type="number" value="0" required></label>
-        <label>
-            Stock status
-            <select id="stock-status">
-                <option value="in_stock">in_stock</option>
-                <option value="out_of_stock">out_of_stock</option>
-                <option value="backorder">backorder</option>
-            </select>
-        </label>
-        <label>Category ID <input id="category-id" type="number" value="1" required></label>
-        <label>Brand ID <input id="brand-id" type="number" value="1" required></label>
-        <label>Weight <input id="weight" value="0.00" required></label>
-        <label>Length <input id="length" value="0.0" required></label>
-        <label>Width <input id="width" value="0.0" required></label>
-        <label>Height <input id="height" value="0.0" required></label>
-        <label>Dimension unit <input id="unit" value="cm" required></label>
-        <label>
-            Status
-            <select id="product-status">
-                <option value="active">active</option>
-                <option value="draft">draft</option>
-                <option value="archived">archived</option>
-            </select>
-        </label>
-        <label>
-            Visibility
-            <select id="visibility">
-                <option value="visible">visible</option>
-                <option value="hidden">hidden</option>
-                <option value="catalog_only">catalog_only</option>
-            </select>
-        </label>
+        <section class="catalog-card" aria-labelledby="catalog-heading">
+            <div class="toolbar">
+                <div class="search-wrap">
+                    <label class="visually-hidden" for="search">Search products</label>
+                    <input id="search" type="search" placeholder="Search by name or SKU" autocomplete="off">
+                </div>
+                <label class="visually-hidden" for="status-filter">Filter by status</label>
+                <select id="status-filter" class="field-control" aria-label="Filter by status">
+                    <option value="all">All statuses</option>
+                    <option value="active">Active</option>
+                    <option value="draft">Draft</option>
+                    <option value="archived">Archived</option>
+                </select>
+            </div>
+            <div class="toolbar" style="padding-top: 0; border-bottom: 0;">
+                <p id="status" class="status-line" role="status" aria-live="polite">Loading products…</p>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <caption class="visually-hidden">Product catalog</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Product</th>
+                            <th scope="col">SKU</th>
+                            <th scope="col">Price</th>
+                            <th scope="col">Inventory</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Visibility</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="products"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
 
-        <button type="submit">Save product</button>
-        <button id="reset-form" type="button">Reset form</button>
-    </form>
+    <dialog id="product-dialog" aria-labelledby="dialog-title">
+        <div class="dialog-header">
+            <div>
+                <h2 id="dialog-title">Add product</h2>
+                <p id="dialog-description">Add the essentials first. You can update everything later.</p>
+            </div>
+            <button id="close-dialog" class="close-button" type="button" aria-label="Close dialog">×</button>
+        </div>
 
-    <table>
-        <thead>
-            <tr>
-                <th>ID</th>
-                <th>SKU</th>
-                <th>Name</th>
-                <th>Price</th>
-                <th>Stock</th>
-                <th>Status</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody id="products"></tbody>
-    </table>
+        <form id="product-form" class="product-form">
+            <input id="product-id" type="hidden">
+
+            <section class="form-section" aria-labelledby="details-heading">
+                <h3 id="details-heading">Product details</h3>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="name">Name</label>
+                        <input id="name" class="field-control" required maxlength="255" autocomplete="off">
+                    </div>
+                    <div class="form-field">
+                        <label for="sku">SKU</label>
+                        <input id="sku" class="field-control" required maxlength="64" autocomplete="off">
+                    </div>
+                    <div class="form-field">
+                        <label for="slug">Slug</label>
+                        <input id="slug" class="field-control" required maxlength="255" autocomplete="off">
+                        <p class="form-hint">Used in URLs. Keep it short and unique.</p>
+                    </div>
+                    <div class="form-field">
+                        <label for="short-description">Short description</label>
+                        <input id="short-description" class="field-control" required maxlength="500">
+                    </div>
+                    <div class="form-field full">
+                        <label for="description">Description</label>
+                        <textarea id="description" class="field-control" required></textarea>
+                    </div>
+                </div>
+            </section>
+
+            <section class="form-section" aria-labelledby="pricing-heading">
+                <h3 id="pricing-heading">Pricing & inventory</h3>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="price">Price</label>
+                        <input id="price" class="field-control" required inputmode="decimal" placeholder="0.00">
+                    </div>
+                    <div class="form-field">
+                        <label for="sale-price">Sale price <span class="secondary-text">(optional)</span></label>
+                        <input id="sale-price" class="field-control" inputmode="decimal" placeholder="0.00">
+                    </div>
+                    <div class="form-field">
+                        <label for="currency">Currency</label>
+                        <input id="currency" class="field-control" maxlength="3" value="USD" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="stock-quantity">Stock quantity</label>
+                        <input id="stock-quantity" class="field-control" type="number" min="0" value="0" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="stock-status">Stock status</label>
+                        <select id="stock-status" class="field-control">
+                            <option value="in_stock">In stock</option>
+                            <option value="out_of_stock">Out of stock</option>
+                            <option value="backorder">Backorder</option>
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="product-status">Product status</label>
+                        <select id="product-status" class="field-control">
+                            <option value="active">Active</option>
+                            <option value="draft">Draft</option>
+                            <option value="archived">Archived</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <section class="form-section" aria-labelledby="organization-heading">
+                <h3 id="organization-heading">Organization</h3>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="category-id">Category ID</label>
+                        <input id="category-id" class="field-control" type="number" value="1" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="brand-id">Brand ID</label>
+                        <input id="brand-id" class="field-control" type="number" value="1" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="visibility">Visibility</label>
+                        <select id="visibility" class="field-control">
+                            <option value="visible">Visible</option>
+                            <option value="hidden">Hidden</option>
+                            <option value="catalog_only">Catalog only</option>
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="weight">Weight</label>
+                        <input id="weight" class="field-control" value="0.00" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="length">Length</label>
+                        <input id="length" class="field-control" value="0.0" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="width">Width</label>
+                        <input id="width" class="field-control" value="0.0" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="height">Height</label>
+                        <input id="height" class="field-control" value="0.0" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="unit">Dimension unit</label>
+                        <input id="unit" class="field-control" value="cm" required maxlength="10">
+                    </div>
+                </div>
+            </section>
+
+            <div class="dialog-footer">
+                <button id="cancel-dialog" class="button button-secondary" type="button">Cancel</button>
+                <button id="save-product" class="button button-primary" type="submit">Save product</button>
+            </div>
+        </form>
+    </dialog>
 
     <script>
         const status = document.getElementById("status");
         const form = document.getElementById("product-form");
         const productsBody = document.getElementById("products");
+        const productDialog = document.getElementById("product-dialog");
+        const dialogTitle = document.getElementById("dialog-title");
+        const dialogDescription = document.getElementById("dialog-description");
+        const saveButton = document.getElementById("save-product");
         const productsById = new Map();
+        let products = [];
+        let slugTouched = false;
 
         const fields = {
             productId: document.getElementById("product-id"),
@@ -147,7 +639,7 @@
         };
 
         function escapeHtml(value) {
-            return String(value).replace(/[&<>"']/g, (char) => ({
+            return String(value ?? "").replace(/[&<>"']/g, (char) => ({
                 "&": "&amp;",
                 "<": "&lt;",
                 ">": "&gt;",
@@ -156,29 +648,59 @@
             }[char]));
         }
 
+        function formatLabel(value) {
+            return String(value ?? "").replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+        }
+
+        function formatCurrency(value, currency) {
+            const amount = Number(value);
+            if (!Number.isFinite(amount)) return `${escapeHtml(currency)} ${escapeHtml(value)}`;
+
+            try {
+                return new Intl.NumberFormat(undefined, {
+                    style: "currency",
+                    currency: String(currency || "USD").toUpperCase(),
+                }).format(amount);
+            } catch {
+                return `${escapeHtml(currency || "USD")} ${amount.toFixed(2)}`;
+            }
+        }
+
+        function badge(value, prefix) {
+            const safeValue = String(value ?? "");
+            const allowedClasses = ["active", "draft", "archived", "visible", "hidden", "catalog_only"];
+            const badgeClass = allowedClasses.includes(safeValue) ? safeValue : "neutral";
+            return `<span class="badge badge-${badgeClass}">${escapeHtml(formatLabel(safeValue))}</span>`;
+        }
+
+        function showNotice(message, kind = "") {
+            status.textContent = message;
+            status.dataset.kind = kind;
+        }
+
         function productFromForm() {
             const now = new Date().toISOString();
 
             return {
                 product_id: Number(fields.productId.value || 0),
-                sku: fields.sku.value,
-                name: fields.name.value,
-                slug: fields.slug.value,
-                description: fields.description.value,
-                short_description: fields.shortDescription.value,
-                price: fields.price.value,
-                sale_price: fields.salePrice.value || null,
-                currency: fields.currency.value.toUpperCase(),
+                sku: fields.sku.value.trim(),
+                name: fields.name.value.trim(),
+                slug: fields.slug.value.trim(),
+                description: fields.description.value.trim(),
+                short_description: fields.shortDescription.value.trim(),
+                price: fields.price.value.trim(),
+                sale_price: fields.salePrice.value.trim() || null,
+                currency: fields.currency.value.trim().toUpperCase(),
                 stock_quantity: Number(fields.stockQuantity.value),
                 stock_status: fields.stockStatus.value,
                 category_id: Number(fields.categoryId.value),
                 brand_id: Number(fields.brandId.value),
-                weight: fields.weight.value,
+                weight: fields.weight.value.trim(),
                 dimensions: {
-                    length: fields.length.value,
-                    width: fields.width.value,
-                    height: fields.height.value,
-                    unit: fields.unit.value,
+                    length: fields.length.value.trim(),
+                    width: fields.width.value.trim(),
+                    height: fields.height.value.trim(),
+                    unit: fields.unit.value.trim(),
                 },
                 status: fields.productStatus.value,
                 visibility: fields.visibility.value,
@@ -189,25 +711,26 @@
 
         function fillForm(product) {
             fields.productId.value = product.product_id;
-            fields.sku.value = product.sku;
-            fields.name.value = product.name;
-            fields.slug.value = product.slug;
-            fields.shortDescription.value = product.short_description;
-            fields.description.value = product.description;
-            fields.price.value = product.price;
+            fields.sku.value = product.sku ?? "";
+            fields.name.value = product.name ?? "";
+            fields.slug.value = product.slug ?? "";
+            fields.shortDescription.value = product.short_description ?? "";
+            fields.description.value = product.description ?? "";
+            fields.price.value = product.price ?? "";
             fields.salePrice.value = product.sale_price ?? "";
-            fields.currency.value = product.currency;
-            fields.stockQuantity.value = product.stock_quantity;
-            fields.stockStatus.value = product.stock_status;
-            fields.categoryId.value = product.category_id;
-            fields.brandId.value = product.brand_id;
-            fields.weight.value = product.weight;
-            fields.length.value = product.dimensions.length;
-            fields.width.value = product.dimensions.width;
-            fields.height.value = product.dimensions.height;
-            fields.unit.value = product.dimensions.unit;
-            fields.productStatus.value = product.status;
-            fields.visibility.value = product.visibility;
+            fields.currency.value = product.currency ?? "USD";
+            fields.stockQuantity.value = product.stock_quantity ?? 0;
+            fields.stockStatus.value = product.stock_status ?? "in_stock";
+            fields.categoryId.value = product.category_id ?? 1;
+            fields.brandId.value = product.brand_id ?? 1;
+            fields.weight.value = product.weight ?? "0.00";
+            fields.length.value = product.dimensions?.length ?? "0.0";
+            fields.width.value = product.dimensions?.width ?? "0.0";
+            fields.height.value = product.dimensions?.height ?? "0.0";
+            fields.unit.value = product.dimensions?.unit ?? "cm";
+            fields.productStatus.value = product.status ?? "active";
+            fields.visibility.value = product.visibility ?? "visible";
+            slugTouched = true;
         }
 
         function resetForm() {
@@ -215,6 +738,7 @@
             fields.productId.value = "";
             fields.currency.value = "USD";
             fields.stockQuantity.value = "0";
+            fields.stockStatus.value = "in_stock";
             fields.categoryId.value = "1";
             fields.brandId.value = "1";
             fields.weight.value = "0.00";
@@ -222,92 +746,193 @@
             fields.width.value = "0.0";
             fields.height.value = "0.0";
             fields.unit.value = "cm";
+            fields.productStatus.value = "active";
+            fields.visibility.value = "visible";
+            slugTouched = false;
         }
 
-        async function loadProducts() {
-            const response = await fetch("/api/products");
-
-            if (!response.ok) {
-                throw new Error(`Request failed with ${response.status}`);
+        function openProductDialog(product = null) {
+            if (product) {
+                fillForm(product);
+                dialogTitle.textContent = "Edit product";
+                dialogDescription.textContent = "Update the product details, pricing, or inventory below.";
+                saveButton.textContent = "Save changes";
+            } else {
+                resetForm();
+                dialogTitle.textContent = "Add product";
+                dialogDescription.textContent = "Add the essentials first. You can update everything later.";
+                saveButton.textContent = "Save product";
             }
 
-            const products = await response.json();
-            productsById.clear();
+            showNotice(products.length ? `${products.length} products in catalog.` : "No products loaded.");
+            productDialog.showModal();
+            fields.name.focus();
+        }
 
-            productsBody.innerHTML = products.map((product) => {
+        function renderSummary() {
+            document.getElementById("total-count").textContent = products.length;
+            document.getElementById("active-count").textContent = products.filter((product) => product.status === "active").length;
+            document.getElementById("low-stock-count").textContent = products.filter((product) => product.stock_status !== "out_of_stock" && Number(product.stock_quantity) <= 5).length;
+        }
+
+        function renderProducts() {
+            const query = document.getElementById("search").value.trim().toLowerCase();
+            const selectedStatus = document.getElementById("status-filter").value;
+            const filtered = products.filter((product) => {
+                const matchesQuery = !query || [product.name, product.sku, product.slug].some((value) => String(value ?? "").toLowerCase().includes(query));
+                const matchesStatus = selectedStatus === "all" || product.status === selectedStatus;
+                return matchesQuery && matchesStatus;
+            });
+
+            productsBody.innerHTML = filtered.length ? filtered.map((product) => {
                 productsById.set(product.product_id, product);
+                const quantity = Number(product.stock_quantity);
+                const inventoryClass = product.stock_status === "out_of_stock" || quantity === 0 ? "is-empty" : quantity <= 5 ? "is-low" : "";
+                const inventoryLabel = product.stock_status === "out_of_stock" ? "Out of stock" : `${quantity} in stock`;
+                const displayedPrice = product.sale_price ?? product.price;
 
                 return `
                     <tr>
-                        <td>${product.product_id}</td>
-                        <td>${escapeHtml(product.sku)}</td>
-                        <td>${escapeHtml(product.name)}</td>
-                        <td>${escapeHtml(product.currency)} ${escapeHtml(product.sale_price ?? product.price)}</td>
-                        <td>${product.stock_quantity} (${escapeHtml(product.stock_status)})</td>
-                        <td>${escapeHtml(product.status)}</td>
                         <td>
-                            <button data-edit="${product.product_id}" type="button">Edit</button>
-                            <button data-delete="${product.product_id}" type="button">Delete</button>
+                            <span class="product-name">${escapeHtml(product.name)}</span>
+                            <span class="product-slug">/${escapeHtml(product.slug)}</span>
+                        </td>
+                        <td><span class="sku">${escapeHtml(product.sku)}</span></td>
+                        <td><span class="price">${formatCurrency(displayedPrice, product.currency)}</span>${product.sale_price ? `<span class="secondary-text"><s>${formatCurrency(product.price, product.currency)}</s></span>` : ""}</td>
+                        <td><span class="inventory ${inventoryClass}">${escapeHtml(inventoryLabel)}</span></td>
+                        <td>${badge(product.status, "status")}</td>
+                        <td>${badge(product.visibility, "visibility")}</td>
+                        <td>
+                            <div class="actions">
+                                <button class="button button-quiet" data-action="edit" data-product-id="${product.product_id}" type="button">Edit</button>
+                                <button class="button button-quiet button-danger" data-action="delete" data-product-id="${product.product_id}" type="button">Delete</button>
+                            </div>
                         </td>
                     </tr>
                 `;
-            }).join("");
+            }).join("") : `
+                <tr>
+                    <td colspan="7">
+                        <div class="empty-state">
+                            <h2>${products.length ? "No matching products" : "Your catalog is empty"}</h2>
+                            <p>${products.length ? "Try a different search or status filter." : "Add your first product to get started."}</p>
+                            ${products.length ? "" : '<button class="button button-primary" data-action="add-empty" type="button">+ Add product</button>'}
+                        </div>
+                    </td>
+                </tr>
+            `;
 
-            status.textContent = `Loaded ${products.length} products.`;
+            renderSummary();
+            const resultLabel = filtered.length === products.length ? `${products.length} ${products.length === 1 ? "product" : "products"}` : `${filtered.length} of ${products.length} products`;
+            if (status.dataset.kind !== "error") showNotice(`${resultLabel} in catalog.`);
         }
+
+        async function loadProducts() {
+            showNotice("Loading products…");
+
+            try {
+                const response = await fetch("/api/products");
+                if (!response.ok) throw new Error(`Request failed with ${response.status}`);
+                const result = await response.json();
+                products = Array.isArray(result) ? result : [];
+                productsById.clear();
+                renderProducts();
+            } catch (error) {
+                products = [];
+                productsById.clear();
+                renderProducts();
+                showNotice(`Could not load products: ${error.message}`, "error");
+            }
+        }
+
+        fields.name.addEventListener("input", () => {
+            if (!fields.productId.value && !slugTouched) {
+                fields.slug.value = fields.name.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+            }
+        });
+
+        fields.slug.addEventListener("input", () => { slugTouched = true; });
+        fields.currency.addEventListener("input", () => { fields.currency.value = fields.currency.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3); });
+        document.getElementById("search").addEventListener("input", renderProducts);
+        document.getElementById("status-filter").addEventListener("change", renderProducts);
+        document.getElementById("add-product").addEventListener("click", () => openProductDialog());
+
+        document.getElementById("close-dialog").addEventListener("click", () => productDialog.close());
+        document.getElementById("cancel-dialog").addEventListener("click", () => productDialog.close());
+        productDialog.addEventListener("click", (event) => {
+            if (event.target === productDialog) productDialog.close();
+        });
 
         form.addEventListener("submit", async (event) => {
             event.preventDefault();
+            if (!form.reportValidity()) return;
 
             const product = productFromForm();
             const isUpdate = product.product_id > 0;
             const url = isUpdate ? `/api/products/${product.product_id}` : "/api/products";
             const method = isUpdate ? "PUT" : "POST";
-            const response = await fetch(url, {
-                method,
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify(product),
-            });
+            saveButton.disabled = true;
+            saveButton.textContent = isUpdate ? "Saving…" : "Adding…";
 
-            if (!response.ok) {
-                status.textContent = `Save failed with ${response.status}.`;
-                return;
-            }
-
-            resetForm();
-            await loadProducts();
-        });
-
-        productsBody.addEventListener("click", async (event) => {
-            const editId = event.target.dataset.edit;
-            const deleteId = event.target.dataset.delete;
-
-            if (editId) {
-                fillForm(productsById.get(Number(editId)));
-                return;
-            }
-
-            if (deleteId) {
-                const response = await fetch(`/api/products/${deleteId}`, {
-                    method: "DELETE",
+            try {
+                const response = await fetch(url, {
+                    method,
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(product),
                 });
 
                 if (!response.ok) {
-                    status.textContent = `Delete failed with ${response.status}.`;
-                    return;
+                    const detail = await response.text().catch(() => "");
+                    throw new Error(detail || `Request failed with ${response.status}`);
                 }
 
+                productDialog.close();
                 await loadProducts();
+                showNotice(isUpdate ? "Product updated." : "Product added.", "success");
+            } catch (error) {
+                showNotice(`Save failed: ${error.message}`, "error");
+            } finally {
+                saveButton.disabled = false;
+                saveButton.textContent = isUpdate ? "Save changes" : "Save product";
             }
         });
 
-        document.getElementById("reset-form").addEventListener("click", resetForm);
+        productsBody.addEventListener("click", async (event) => {
+            if (!(event.target instanceof Element)) return;
+            const button = event.target.closest("button[data-action]");
+            if (!button) return;
 
-        loadProducts().catch((error) => {
-            status.textContent = `Could not load products: ${error.message}`;
+            if (button.dataset.action === "add-empty") {
+                openProductDialog();
+                return;
+            }
+
+            const productId = Number(button.dataset.productId);
+            const product = productsById.get(productId);
+            if (!product) return;
+
+            if (button.dataset.action === "edit") {
+                openProductDialog(product);
+                return;
+            }
+
+            if (button.dataset.action === "delete") {
+                if (!window.confirm(`Delete “${product.name}”? This cannot be undone.`)) return;
+
+                button.disabled = true;
+                try {
+                    const response = await fetch(`/api/products/${productId}`, { method: "DELETE" });
+                    if (!response.ok) throw new Error(`Request failed with ${response.status}`);
+                    await loadProducts();
+                    showNotice("Product deleted.", "success");
+                } catch (error) {
+                    button.disabled = false;
+                    showNotice(`Delete failed: ${error.message}`, "error");
+                }
+            }
         });
+
+        loadProducts();
     </script>
 </body>
 </html>
