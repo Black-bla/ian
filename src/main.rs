@@ -5,12 +5,13 @@ use std::{
     io,
     net::{Ipv4Addr, SocketAddr},
     sync::Arc,
+    time::Duration,
 };
 
 use axum::{
     Router,
     extract::OriginalUri,
-    http::StatusCode,
+    http::{Request, Response, StatusCode},
     response::{Html, IntoResponse},
     routing::get,
 };
@@ -21,6 +22,9 @@ use better_auth::prelude::{AuthRequest, AuthUser, HttpMethod, UpdateUser};
 use better_auth::seaorm::{Database, SeaOrmStore};
 use better_auth::{AuthConfig, BetterAuth};
 use tokio::net::TcpListener;
+use tower_http::{classify::ServerErrorsFailureClass, trace::TraceLayer};
+use tracing::{Span, debug, error, info, info_span, warn};
+use tracing_subscriber::EnvFilter;
 
 mod auth_schema;
 mod db;
@@ -33,6 +37,7 @@ use routes::{auth, products};
 
 const DEFAULT_PORT: u16 = 8080;
 const MIN_AUTH_SECRET_LENGTH: usize = 32;
+const DEFAULT_LOG_FILTER: &str = "ian=info,tower_http=info,better_auth=info,sea_orm=warn,sqlx=warn";
 
 type AppResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -54,31 +59,68 @@ impl axum::extract::FromRef<AppState> for Arc<ProductDb> {
     }
 }
 
+fn init_logging() {
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER));
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(true)
+        .compact()
+        .init();
+}
+
 #[tokio::main]
 async fn main() -> AppResult<()> {
     dotenvy::dotenv().ok();
+    init_logging();
+    info!("starting Ian server");
 
-    let port = configured_port()?;
+    let port = configured_port().map_err(|error| {
+        error!(error = %error, "invalid server port configuration");
+        error
+    })?;
     let addr = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
+    info!(%addr, "server configuration loaded");
     let database_url = env::var("DATABASE_URL").map_err(|err| {
+        error!(error = %err, "DATABASE_URL is missing");
         io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("DATABASE_URL must be set in .env or the environment: {err}"),
         )
     })?;
 
-    let product_db = Arc::new(ProductDb::connect(&database_url).await?);
-    let auth_database = Database::connect(&database_url).await?;
+    info!("connecting to product database");
+    let product_db = Arc::new(ProductDb::connect(&database_url).await.map_err(|error| {
+        error!(error = %error, "product database connection or setup failed");
+        error
+    })?);
+    info!("product database connected");
+    info!("connecting to Better Auth database store");
+    let auth_database = Database::connect(&database_url).await.map_err(|error| {
+        error!(error = %error, "Better Auth database connection failed");
+        error
+    })?;
+    info!("Better Auth database store connected");
     let bootstrap_admin_email = env::var("AUTH_ADMIN_EMAIL").ok();
-    run_app_migrations(&auth_database).await?;
+    info!("running Better Auth database migrations");
+    run_app_migrations(&auth_database).await.map_err(|error| {
+        error!(error = %error, "Better Auth database migrations failed");
+        error
+    })?;
+    info!("Better Auth database migrations complete");
 
     let auth_secret = env::var("AUTH_SECRET").map_err(|err| {
+        error!(error = %err, "AUTH_SECRET is missing");
         io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("AUTH_SECRET must be set in .env or the environment: {err}"),
         )
     })?;
     if auth_secret.trim().len() < MIN_AUTH_SECRET_LENGTH {
+        error!(
+            minimum_length = MIN_AUTH_SECRET_LENGTH,
+            "AUTH_SECRET is too short"
+        );
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("AUTH_SECRET must be at least {MIN_AUTH_SECRET_LENGTH} characters long"),
@@ -87,6 +129,7 @@ async fn main() -> AppResult<()> {
     }
 
     let base_url = env::var("AUTH_BASE_URL").unwrap_or_else(|_| format!("http://localhost:{port}"));
+    info!(%base_url, "configuring Better Auth");
     let auth_config = AuthConfig::new(auth_secret)
         .app_name("Ian")
         .base_url(base_url)
@@ -106,11 +149,25 @@ async fn main() -> AppResult<()> {
                     .roles(product_roles()),
             )
             .build()
-            .await?,
+            .await
+            .map_err(|error| {
+                error!(error = %error, "Better Auth initialization failed");
+                error
+            })?,
     );
+    info!("Better Auth initialized with viewer, editor, and admin roles");
 
     if let Some(admin_email) = bootstrap_admin_email.as_deref() {
-        ensure_bootstrap_admin(&auth, admin_email).await?;
+        info!("checking configured bootstrap administrator");
+        ensure_bootstrap_admin(&auth, admin_email)
+            .await
+            .map_err(|error| {
+                error!(error = %error, "bootstrap administrator setup failed");
+                error
+            })?;
+        info!("bootstrap administrator is ready");
+    } else {
+        info!("no bootstrap administrator configured");
     }
 
     let app_state = AppState {
@@ -129,20 +186,51 @@ async fn main() -> AppResult<()> {
         )
         .nest("/api/products", products::router::<AppState>())
         .fallback(not_found)
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(|request: &Request<_>| {
+                    info_span!(
+                        "http_request",
+                        method = %request.method(),
+                        path = %request.uri().path()
+                    )
+                })
+                .on_request(|_request: &Request<_>, _span: &Span| {
+                    info!("request started");
+                })
+                .on_response(|response: &Response<_>, latency: Duration, _span: &Span| {
+                    info!(
+                        status = %response.status(),
+                        latency_ms = latency.as_millis(),
+                        "request completed"
+                    );
+                })
+                .on_failure(
+                    |failure: ServerErrorsFailureClass, latency: Duration, _span: &Span| {
+                        error!(
+                            failure = ?failure,
+                            latency_ms = latency.as_millis(),
+                            "request failed"
+                        );
+                    },
+                ),
+        )
         .with_state(app_state);
 
     let listener = TcpListener::bind(addr).await.map_err(|err| {
+        error!(%addr, error = %err, "failed to bind HTTP server");
         io::Error::new(
             err.kind(),
             format!("failed to bind HTTP server to {addr}: {err}"),
         )
     })?;
 
-    println!("HTTP server listening on http://{addr}");
+    info!(%addr, "HTTP server listening");
 
-    axum::serve(listener, app)
-        .await
-        .map_err(|err| io::Error::other(format!("HTTP server stopped with an error: {err}")))?;
+    axum::serve(listener, app).await.map_err(|err| {
+        error!(error = %err, "HTTP server stopped with an error");
+        io::Error::other(format!("HTTP server stopped with an error: {err}"))
+    })?;
 
     Ok(())
 }
@@ -184,17 +272,22 @@ async fn ensure_bootstrap_admin(
     auth: &Arc<BetterAuth<AppAuthSchema>>,
     email: &str,
 ) -> AppResult<()> {
+    debug!(%email, "looking up bootstrap administrator");
     let existing_user = auth.store().get_user_by_email(email).await?;
     let user = if let Some(user) = existing_user {
+        info!(user_id = %user.id(), role = ?user.role(), "bootstrap administrator account found");
         user
     } else {
+        info!("creating bootstrap administrator account");
         let password = env::var("AUTH_ADMIN_PASSWORD").map_err(|_| {
+            error!("AUTH_ADMIN_PASSWORD is required when creating the bootstrap administrator");
             io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "AUTH_ADMIN_PASSWORD is required when AUTH_ADMIN_EMAIL does not exist yet",
             )
         })?;
         if password.len() < 8 {
+            error!(minimum_length = 8, "AUTH_ADMIN_PASSWORD is too short");
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "AUTH_ADMIN_PASSWORD must be at least 8 characters long",
@@ -217,8 +310,16 @@ async fn ensure_bootstrap_admin(
                 Some(body),
                 HashMap::new(),
             ))
-            .await?;
+            .await
+            .map_err(|err| {
+                error!(error = %err, "bootstrap administrator signup request failed");
+                err
+            })?;
         if response.status >= 400 {
+            error!(
+                status = response.status,
+                "bootstrap administrator signup failed"
+            );
             return Err(io::Error::other(format!(
                 "bootstrap admin signup failed with status {}",
                 response.status
@@ -233,6 +334,7 @@ async fn ensure_bootstrap_admin(
     };
 
     if user.role() != Some("admin") {
+        warn!(user_id = %user.id(), previous_role = ?user.role(), "promoting bootstrap account to admin");
         auth.store()
             .update_user(
                 &user.id(),
@@ -242,6 +344,7 @@ async fn ensure_bootstrap_admin(
                 },
             )
             .await?;
+        info!(user_id = %user.id(), "bootstrap account promoted to admin");
     }
 
     Ok(())

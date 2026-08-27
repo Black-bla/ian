@@ -3,6 +3,7 @@ use better_auth::seaorm::sea_orm;
 use better_auth::seaorm::sea_orm::entity::prelude::*;
 use better_auth::seaorm::sea_orm::{ConnectionTrait, Schema};
 use better_auth::seaorm::{AuthEntity, DatabaseConnection};
+use tracing::{debug, info};
 
 mod user {
     use super::*;
@@ -115,36 +116,76 @@ impl AuthSchema for AppAuthSchema {
 
 pub async fn run_app_migrations(database: &DatabaseConnection) -> Result<(), sea_orm::DbErr> {
     let schema = Schema::new(database.get_database_backend());
-    for statement in [
-        schema
-            .create_table_from_entity(user::Entity)
-            .if_not_exists()
-            .to_owned(),
-        schema
-            .create_table_from_entity(session::Entity)
-            .if_not_exists()
-            .to_owned(),
-        schema
-            .create_table_from_entity(account::Entity)
-            .if_not_exists()
-            .to_owned(),
-        schema
-            .create_table_from_entity(verification::Entity)
-            .if_not_exists()
-            .to_owned(),
+    for (table, statement) in [
+        (
+            "users",
+            schema
+                .create_table_from_entity(user::Entity)
+                .if_not_exists()
+                .to_owned(),
+        ),
+        (
+            "sessions",
+            schema
+                .create_table_from_entity(session::Entity)
+                .if_not_exists()
+                .to_owned(),
+        ),
+        (
+            "accounts",
+            schema
+                .create_table_from_entity(account::Entity)
+                .if_not_exists()
+                .to_owned(),
+        ),
+        (
+            "verifications",
+            schema
+                .create_table_from_entity(verification::Entity)
+                .if_not_exists()
+                .to_owned(),
+        ),
     ] {
-        database.execute(&statement).await?;
+        debug!(table, "ensuring Better Auth table");
+        database.execute(&statement).await.map_err(|error| {
+            tracing::error!(table, error = %error, "failed to ensure Better Auth table");
+            error
+        })?;
+        info!(table, "Better Auth table ready");
     }
 
-    for sql in [
-        "ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT",
-        "ALTER TABLE users ALTER COLUMN role SET DEFAULT 'viewer'",
-        "UPDATE users SET role = 'viewer' WHERE role IS NULL",
-        "CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (email) WHERE email IS NOT NULL",
-        "CREATE UNIQUE INDEX IF NOT EXISTS accounts_provider_account_unique ON accounts (provider_id, account_id)",
-        "CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions (user_id)",
+    for (operation, sql) in [
+        (
+            "users role column",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT",
+        ),
+        (
+            "users role default",
+            "ALTER TABLE users ALTER COLUMN role SET DEFAULT 'viewer'",
+        ),
+        (
+            "existing users viewer role",
+            "UPDATE users SET role = 'viewer' WHERE role IS NULL",
+        ),
+        (
+            "users email index",
+            "CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (email) WHERE email IS NOT NULL",
+        ),
+        (
+            "account provider index",
+            "CREATE UNIQUE INDEX IF NOT EXISTS accounts_provider_account_unique ON accounts (provider_id, account_id)",
+        ),
+        (
+            "session user index",
+            "CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions (user_id)",
+        ),
     ] {
-        database.execute_unprepared(sql).await?;
+        debug!(operation, "applying Better Auth database operation");
+        database.execute_unprepared(sql).await.map_err(|error| {
+            tracing::error!(operation, error = %error, "Better Auth database operation failed");
+            error
+        })?;
+        info!(operation, "Better Auth database operation ready");
     }
 
     Ok(())
