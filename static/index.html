@@ -20,6 +20,7 @@
         }
 
         * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
 
         body {
             min-width: 320px;
@@ -51,6 +52,8 @@
 
         .shell { width: min(1180px, calc(100% - 40px)); margin: auto; padding: 42px 0 64px; }
         .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
+        .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+        .account-label { color: var(--muted); font-size: 12px; }
         .eyebrow { margin: 0 0 6px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
         h1, h2, h3, p { margin-top: 0; }
         h1 { margin-bottom: 6px; font-size: clamp(28px, 4vw, 36px); letter-spacing: -.04em; line-height: 1.1; }
@@ -72,6 +75,7 @@
         .button-secondary:hover, .button-quiet:hover { background: #f0f2f5; }
         .button-quiet { min-height: 32px; border-color: transparent; padding: 0 9px; background: transparent; color: var(--muted); font-weight: 600; }
         .button-danger:hover { color: var(--danger); }
+        .button:disabled { cursor: not-allowed; opacity: .55; }
 
         .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
         .summary-card, .catalog-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
@@ -129,10 +133,13 @@
         textarea.field-control { min-height: 82px; resize: vertical; }
         .form-hint { margin: -2px 0 0; color: var(--muted); font-size: 12px; }
         .dialog-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+        #auth-form { display: grid; gap: 14px; }
+        #auth-form .dialog-footer { margin-top: 0; }
 
         @media (max-width: 680px) {
             .shell { width: calc(100% - 24px); padding-top: 28px; }
             .page-header { align-items: stretch; flex-direction: column; gap: 16px; }
+            .header-actions { justify-content: flex-start; }
             .page-header .button { align-self: flex-start; }
             .summary { gap: 8px; }
             .summary-card { padding: 13px; }
@@ -153,7 +160,11 @@
                 <h1>Products</h1>
                 <p class="subtitle">Keep your product information accurate and easy to manage.</p>
             </div>
-            <button id="add-product" class="button button-primary" type="button">+ Add product</button>
+            <div class="header-actions">
+                <span id="account-label" class="account-label" hidden></span>
+                <button id="login-button" class="button button-secondary" type="button">Log in</button>
+                <button id="add-product" class="button button-primary" type="button">+ Add product</button>
+            </div>
         </header>
 
         <section class="summary" aria-label="Catalog summary">
@@ -334,6 +345,36 @@
         </form>
     </dialog>
 
+    <dialog id="auth-dialog" aria-labelledby="auth-dialog-title">
+        <div class="dialog-header">
+            <div>
+                <h2 id="auth-dialog-title">Log in</h2>
+                <p id="auth-dialog-description">Use your email and password to access the catalog.</p>
+            </div>
+            <button id="close-auth-dialog" class="close-button" type="button" aria-label="Close dialog">×</button>
+        </div>
+        <form id="auth-form" class="product-form">
+            <div id="auth-name-field" class="form-field" hidden>
+                <label for="auth-name">Name</label>
+                <input id="auth-name" class="field-control" autocomplete="name">
+            </div>
+            <div class="form-field">
+                <label for="auth-email">Email</label>
+                <input id="auth-email" class="field-control" type="email" required autocomplete="email">
+            </div>
+            <div class="form-field">
+                <label for="auth-password">Password</label>
+                <input id="auth-password" class="field-control" type="password" minlength="8" required autocomplete="current-password">
+            </div>
+            <p id="auth-status" class="status-line" role="status" aria-live="polite"></p>
+            <div class="dialog-footer">
+                <button id="toggle-auth-mode" class="button button-quiet" type="button">Create an account</button>
+                <button id="cancel-auth-dialog" class="button button-secondary" type="button">Cancel</button>
+                <button id="submit-auth" class="button button-primary" type="submit">Log in</button>
+            </div>
+        </form>
+    </dialog>
+
     <script>
         const status = document.getElementById("status");
         const form = document.getElementById("product-form");
@@ -342,8 +383,24 @@
         const dialogTitle = document.getElementById("dialog-title");
         const dialogDescription = document.getElementById("dialog-description");
         const saveButton = document.getElementById("save-product");
+        const loginButton = document.getElementById("login-button");
+        const addProductButton = document.getElementById("add-product");
+        const accountLabel = document.getElementById("account-label");
+        const authDialog = document.getElementById("auth-dialog");
+        const authForm = document.getElementById("auth-form");
+        const authNameField = document.getElementById("auth-name-field");
+        const authName = document.getElementById("auth-name");
+        const authEmail = document.getElementById("auth-email");
+        const authPassword = document.getElementById("auth-password");
+        const authStatus = document.getElementById("auth-status");
+        const authDialogTitle = document.getElementById("auth-dialog-title");
+        const authDialogDescription = document.getElementById("auth-dialog-description");
+        const submitAuthButton = document.getElementById("submit-auth");
+        const toggleAuthModeButton = document.getElementById("toggle-auth-mode");
         const productsById = new Map();
         let products = [];
+        let currentUser = null;
+        let authMode = "login";
         let slugTouched = false;
 
         const fields = {
@@ -407,6 +464,20 @@
         function showNotice(message, kind = "") {
             status.textContent = message;
             status.dataset.kind = kind;
+        }
+
+        function canWriteProducts() {
+            return currentUser?.role?.split(",").some((role) => ["admin", "editor"].includes(role.trim())) ?? false;
+        }
+
+        function updateAuthUi() {
+            const authenticated = Boolean(currentUser);
+            addProductButton.disabled = !canWriteProducts();
+            addProductButton.title = authenticated ? (canWriteProducts() ? "Add a product" : "Editors or admins can modify products") : "Log in as an editor or admin to modify products";
+            accountLabel.hidden = !authenticated;
+            accountLabel.textContent = authenticated ? `${currentUser.email} · ${formatLabel(currentUser.role || "viewer")}` : "";
+            loginButton.textContent = authenticated ? "Log out" : "Log in";
+            renderProducts();
         }
 
         function productFromForm() {
@@ -521,6 +592,9 @@
                 const inventoryClass = product.stock_status === "out_of_stock" || quantity === 0 ? "is-empty" : quantity <= 5 ? "is-low" : "";
                 const inventoryLabel = product.stock_status === "out_of_stock" ? "Out of stock" : `${quantity} in stock`;
                 const displayedPrice = product.sale_price ?? product.price;
+                const actionMarkup = canWriteProducts()
+                    ? `<button class="button button-quiet" data-action="edit" data-product-id="${product.product_id}" type="button">Edit</button><button class="button button-quiet button-danger" data-action="delete" data-product-id="${product.product_id}" type="button">Delete</button>`
+                    : '<span class="secondary-text">View only</span>';
 
                 return `
                     <tr>
@@ -534,10 +608,7 @@
                         <td>${badge(product.status, "status")}</td>
                         <td>${badge(product.visibility, "visibility")}</td>
                         <td>
-                            <div class="actions">
-                                <button class="button button-quiet" data-action="edit" data-product-id="${product.product_id}" type="button">Edit</button>
-                                <button class="button button-quiet button-danger" data-action="delete" data-product-id="${product.product_id}" type="button">Delete</button>
-                            </div>
+                            <div class="actions">${actionMarkup}</div>
                         </td>
                     </tr>
                 `;
@@ -547,7 +618,7 @@
                         <div class="empty-state">
                             <h2>${products.length ? "No matching products" : "Your catalog is empty"}</h2>
                             <p>${products.length ? "Try a different search or status filter." : "Add your first product to get started."}</p>
-                            ${products.length ? "" : '<button class="button button-primary" data-action="add-empty" type="button">+ Add product</button>'}
+                            ${products.length || !canWriteProducts() ? "" : '<button class="button button-primary" data-action="add-empty" type="button">+ Add product</button>'}
                         </div>
                     </td>
                 </tr>
@@ -576,6 +647,68 @@
             }
         }
 
+        async function responseError(response) {
+            const text = await response.text().catch(() => "");
+            if (!text) return `Request failed with ${response.status}`;
+
+            try {
+                const data = JSON.parse(text);
+                return data.message || data.error || `Request failed with ${response.status}`;
+            } catch {
+                return text;
+            }
+        }
+
+        function setAuthMode(mode) {
+            authMode = mode;
+            const isSignup = mode === "signup";
+            authDialogTitle.textContent = isSignup ? "Create account" : "Log in";
+            authDialogDescription.textContent = isSignup ? "Create a viewer account. An admin can change your role later." : "Use your email and password to access the catalog.";
+            authNameField.hidden = !isSignup;
+            authName.required = isSignup;
+            authName.autocomplete = isSignup ? "name" : "off";
+            authPassword.autocomplete = isSignup ? "new-password" : "current-password";
+            submitAuthButton.textContent = isSignup ? "Create account" : "Log in";
+            toggleAuthModeButton.textContent = isSignup ? "I already have an account" : "Create an account";
+            authStatus.textContent = "";
+            authStatus.dataset.kind = "";
+        }
+
+        function openAuthDialog(mode = "login") {
+            setAuthMode(mode);
+            authForm.reset();
+            setAuthMode(mode);
+            authDialog.showModal();
+            authEmail.focus();
+        }
+
+        async function loadSession() {
+            try {
+                const response = await fetch("/api/session");
+                if (!response.ok) throw new Error(`Request failed with ${response.status}`);
+                const result = await response.json();
+                currentUser = result.authenticated ? result.user : null;
+            } catch {
+                currentUser = null;
+            }
+            updateAuthUi();
+        }
+
+        async function logOut() {
+            loginButton.disabled = true;
+            try {
+                const response = await fetch("/auth/sign-out", { method: "POST" });
+                if (!response.ok) throw new Error(await responseError(response));
+                currentUser = null;
+                updateAuthUi();
+                showNotice("You are logged out.", "success");
+            } catch (error) {
+                showNotice(`Log out failed: ${error.message}`, "error");
+            } finally {
+                loginButton.disabled = false;
+            }
+        }
+
         fields.name.addEventListener("input", () => {
             if (!fields.productId.value && !slugTouched) {
                 fields.slug.value = fields.name.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -586,7 +719,59 @@
         fields.currency.addEventListener("input", () => { fields.currency.value = fields.currency.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3); });
         document.getElementById("search").addEventListener("input", renderProducts);
         document.getElementById("status-filter").addEventListener("change", renderProducts);
-        document.getElementById("add-product").addEventListener("click", () => openProductDialog());
+        addProductButton.addEventListener("click", () => {
+            if (canWriteProducts()) openProductDialog();
+            else openAuthDialog();
+        });
+        loginButton.addEventListener("click", () => currentUser ? logOut() : openAuthDialog());
+        toggleAuthModeButton.addEventListener("click", () => setAuthMode(authMode === "login" ? "signup" : "login"));
+        document.getElementById("close-auth-dialog").addEventListener("click", () => authDialog.close());
+        document.getElementById("cancel-auth-dialog").addEventListener("click", () => authDialog.close());
+        authDialog.addEventListener("click", (event) => {
+            if (event.target === authDialog) authDialog.close();
+        });
+
+        authForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            if (!authForm.reportValidity()) return;
+
+            const isSignup = authMode === "signup";
+            submitAuthButton.disabled = true;
+            submitAuthButton.textContent = isSignup ? "Creating…" : "Signing in…";
+            authStatus.textContent = isSignup ? "Creating your account…" : "Signing you in…";
+            authStatus.dataset.kind = "";
+
+            try {
+                const body = {
+                    email: authEmail.value.trim(),
+                    password: authPassword.value,
+                };
+                if (isSignup) {
+                    body.name = authName.value.trim();
+                }
+
+                const response = await fetch(isSignup ? "/auth/sign-up/email" : "/auth/sign-in/email", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "same-origin",
+                    body: JSON.stringify(body),
+                });
+                if (!response.ok) throw new Error(await responseError(response));
+
+                const result = await response.json();
+                currentUser = result.user;
+                authDialog.close();
+                authForm.reset();
+                updateAuthUi();
+                showNotice(isSignup ? `Account created. You are signed in as ${formatLabel(currentUser.role || "viewer")}.` : "You are signed in.", "success");
+            } catch (error) {
+                authStatus.textContent = error.message;
+                authStatus.dataset.kind = "error";
+            } finally {
+                submitAuthButton.disabled = false;
+                submitAuthButton.textContent = authMode === "signup" ? "Create account" : "Log in";
+            }
+        });
 
         document.getElementById("close-dialog").addEventListener("click", () => productDialog.close());
         document.getElementById("cancel-dialog").addEventListener("click", () => productDialog.close());
@@ -596,6 +781,11 @@
 
         form.addEventListener("submit", async (event) => {
             event.preventDefault();
+            if (!canWriteProducts()) {
+                productDialog.close();
+                openAuthDialog();
+                return;
+            }
             if (!form.reportValidity()) return;
 
             const product = productFromForm();
@@ -663,6 +853,7 @@
             }
         });
 
+        loadSession();
         loadProducts();
     </script>
 </body>
